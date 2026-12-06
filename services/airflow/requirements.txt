@@ -1,0 +1,2 @@
+# Must match the Spark cluster version exactly (driver <-> executor protocol)
+pyspark==3.5.5

@@ -1,0 +1,16 @@
+# Secrets – generated locally by `make env`, never committed
+.env
+
+# Local data / caches
+data/
+*.parquet
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+logs/
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/

@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Architecture – NYC Taxi batch data platform</title>
+<style>
+  :root{
+    --ink:#1d2433; --muted:#5b6475; --line:#c9cfdb; --bg:#f6f7f9;
+    --ingest:#2f6fd6; --store:#c27c0e; --proc:#c2410c; --orch:#0f766e; --serve:#7c3aed; --sec:#334155;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{width:1800px;height:1080px;background:var(--bg);font-family:"Helvetica Neue",Arial,sans-serif;color:var(--ink);padding:36px 44px;position:relative}
+  header{display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:22px}
+  h1{font-size:30px;letter-spacing:-.3px}
+  h1 small{display:block;font-size:15px;font-weight:400;color:var(--muted);margin-top:6px;letter-spacing:0}
+  .legend{display:flex;gap:18px;font-size:13px;color:var(--muted)}
+  .legend span{display:flex;align-items:center;gap:6px}
+  .legend i{width:26px;height:0;border-top:2.5px solid #475569;display:inline-block}
+  .legend i.ctl{border-top:2.5px dashed var(--orch)}
+  .legend i.zn{border:1.5px dashed #94a3b8;height:12px;width:20px;border-radius:3px}
+
+  .stage{position:relative;height:720px}
+  .zone{position:absolute;border:1.5px dashed #94a3b8;border-radius:14px;background:rgba(255,255,255,.45)}
+  .zone-label{position:absolute;bottom:-9px;left:16px;background:var(--bg);padding:0 8px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#64748b;font-weight:600}
+
+  .box{position:absolute;background:#fff;border-radius:12px;border:1px solid var(--line);box-shadow:0 1px 2px rgba(15,23,42,.06),0 6px 18px rgba(15,23,42,.05);padding:14px 16px 13px;border-top:5px solid var(--c)}
+  .box .tag{font-size:11px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--c)}
+  .box h3{font-size:18px;margin:4px 0 4px}
+  .box p{font-size:13px;line-height:1.38;color:var(--muted)}
+  .box code{font-family:Menlo,monospace;font-size:11.5px;background:#f1f5f9;border-radius:4px;padding:1px 5px;color:#334155}
+  .layers{display:flex;flex-direction:column;gap:7px;margin-top:10px}
+  .layer{border-radius:8px;padding:8px 11px;font-size:13px;line-height:1.3}
+  .layer b{display:block;font-size:13.5px}
+  .bronze{background:#f6e7d6;color:#7a4a17}
+  .silver{background:#e8ebf0;color:#3f4757}
+  .gold{background:#fbefc4;color:#7a5b00}
+  .ext{background:#eef2f7;border-style:dashed;border-top:5px solid #64748b}
+
+  .freq{position:absolute;font-size:12px;font-weight:700;color:#fff;background:var(--orch);border-radius:999px;padding:4px 11px;letter-spacing:.02em}
+  svg.wires{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+  .wire-label{position:absolute;font-size:12px;color:#475569;background:var(--bg);padding:1px 6px;border-radius:4px;white-space:nowrap}
+
+  .pillars{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-top:20px}
+  .pillar{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 16px;border-left:5px solid var(--sec)}
+  .pillar h4{font-size:14px;margin-bottom:6px}
+  .pillar ul{list-style:none;font-size:12.5px;color:var(--muted);line-height:1.5}
+  .pillar li::before{content:"▸ ";color:#94a3b8}
+  footer{position:absolute;bottom:14px;right:44px;font-size:12px;color:#94a3b8}
+</style>
+</head>
+<body>
+<header>
+  <h1>NYC Taxi demand: batch data platform
+    <small>Backend for a quarterly ML demand-forecasting model · Docker Compose microservices · local deployment as code</small></h1>
+  <div class="legend">
+    <span><i></i>data flow</span>
+    <span><i class="ctl"></i>orchestration / trigger</span>
+    <span><i class="zn"></i>network zone</span>
+  </div>
+</header>
+
+<div class="stage" id="stage">
+  <!-- network zones -->
+  <div class="zone" style="left:225px;top:150px;width:1255px;height:565px"><div class="zone-label">core network · internal, no internet</div></div>
+
+  <!-- source -->
+  <div class="box ext" id="src" style="--c:#64748b;left:0;top:300px;width:190px">
+    <div class="tag">Source</div>
+    <h3>NYC TLC open data</h3>
+    <p>Yellow-taxi trips as monthly Parquet files (~3M rows/month, timestamped) plus the zone lookup CSV</p>
+  </div>
+
+  <!-- orchestration -->
+  <div class="box" id="airflow" style="--c:var(--orch);left:520px;top:0;width:540px">
+    <div class="tag">Orchestration</div>
+    <h3>Apache Airflow 2.10</h3>
+    <p>Scheduling, retries with backoff, dependencies, run history. <code>tlc_monthly_ingest</code> · <code>tlc_quarterly_features</code>. Metadata in its own Postgres.</p>
+  </div>
+  <div class="freq" style="left:1080px;top:22px">monthly: ingest + clean</div>
+  <div class="freq" style="left:1080px;top:58px;background:#115e59">quarterly: aggregate + publish</div>
+
+  <!-- ingestion -->
+  <div class="box" id="ingest" style="--c:var(--ingest);left:250px;top:290px;width:210px">
+    <div class="tag">Ingestion</div>
+    <h3>Ingestion service</h3>
+    <p>FastAPI + MinIO SDK. Only service with internet egress. Idempotent (skips identical files), SHA-256 checksums, write access to bronze only.</p>
+  </div>
+
+  <!-- storage -->
+  <div class="box" id="lake" style="--c:var(--store);left:520px;top:205px;width:290px">
+    <div class="tag">Storage</div>
+    <h3>MinIO data lake (S3)</h3>
+    <p>Encrypted at rest (SSE-S3 / KMS)</p>
+    <div class="layers">
+      <div class="layer bronze" id="bronze"><b>Bronze: raw, immutable</b>original files, object versioning</div>
+      <div class="layer silver" id="silver"><b>Silver: cleaned trips</b>Parquet, partitioned by year/month · quarantine expires after 90 days</div>
+      <div class="layer gold" id="gold"><b>Gold: ML features</b>zone × hour aggregates, partitioned by year/quarter</div>
+    </div>
+  </div>
+
+  <!-- processing -->
+  <div class="box" id="spark" style="--c:var(--proc);left:880px;top:205px;width:270px">
+    <div class="tag">Pre-processing &amp; aggregation</div>
+    <h3>Apache Spark 3.5 cluster</h3>
+    <p>1 master + <b>N</b> workers (scale out with <code>--scale</code>)</p>
+    <p style="margin-top:8px"><b style="color:var(--ink)">bronze → silver</b>: schema enforcement, 8 quality rules, dedup, quarantine</p>
+    <p style="margin-top:6px"><b style="color:var(--ink)">silver → gold</b>: hourly demand, fares, tips, durations per zone</p>
+  </div>
+
+  <!-- warehouse -->
+  <div class="box" id="wh" style="--c:var(--serve);left:880px;top:500px;width:270px">
+    <div class="tag">Serving storage</div>
+    <h3>PostgreSQL 16 warehouse</h3>
+    <p><code>features.*</code>: published feature table and dataset versions (atomic swap)<br><code>governance.*</code>: lineage + quality audit</p>
+  </div>
+
+  <!-- api -->
+  <div class="box" id="api" style="--c:var(--serve);left:1230px;top:400px;width:230px">
+    <div class="tag">Delivery</div>
+    <h3>Feature API</h3>
+    <p>FastAPI, API-key auth, read-only DB role. Paginated JSON + presigned Parquet URLs (1 h).</p>
+  </div>
+
+  <!-- consumer -->
+  <div class="box ext" id="ml" style="--c:#64748b;left:1520px;top:400px;width:190px">
+    <div class="tag">Consumer (out of scope)</div>
+    <h3>ML training app</h3>
+    <p>Retrains the demand model once per quarter</p>
+  </div>
+
+  <svg class="wires" id="wires">
+    <defs>
+      <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker>
+      <marker id="arrc" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#0f766e"/></marker>
+    </defs>
+  </svg>
+</div>
+
+<div class="pillars">
+  <div class="pillar"><h4>Reliability</h4><ul>
+    <li>Healthchecks, restart policies, ordered startup</li>
+    <li>Retries with exponential backoff</li>
+    <li>Idempotent runs (partition overwrite, atomic publish)</li>
+    <li>Quality gate fails the run before silver is written</li></ul></div>
+  <div class="pillar"><h4>Scalability</h4><ul>
+    <li>Spark workers scale horizontally</li>
+    <li>Columnar Parquet + partition pruning</li>
+    <li>Storage and compute are decoupled (S3 API)</li>
+    <li>Pooled DB connections, pagination, bulk files</li></ul></div>
+  <div class="pillar"><h4>Maintainability</h4><ul>
+    <li>Infrastructure as Code: Compose, Dockerfiles, init scripts</li>
+    <li>One responsibility per service, pinned versions</li>
+    <li>All config via environment variables</li>
+    <li>Git, unit tests, <code>make up / demo</code></li></ul></div>
+  <div class="pillar"><h4>Security · Governance · Protection</h4><ul>
+    <li>Least-privilege IAM per service, read-only API role</li>
+    <li>Encryption at rest, internal network, ports on 127.0.0.1 only</li>
+    <li>Secrets generated into a git-ignored .env</li>
+    <li>Lineage, quality audit, retention, data minimisation</li></ul></div>
+</div>
+<footer>DLMDSEDE02 · Data Engineering portfolio · Task 1: batch processing</footer>
+
+<script>
+  const stage = document.getElementById('stage'), svg = document.getElementById('wires');
+  const S = stage.getBoundingClientRect();
+  const r = id => { const b = document.getElementById(id).getBoundingClientRect();
+    return {l:b.left-S.left, r:b.right-S.left, t:b.top-S.top, b:b.bottom-S.top, cx:(b.left+b.right)/2-S.left, cy:(b.top+b.bottom)/2-S.top}; };
+  function wire(pts, ctl, label, lx, ly){
+    const p = document.createElementNS('http://www.w3.org/2000/svg','path');
+    p.setAttribute('d', 'M' + pts.map(q=>q.join(',')).join(' L'));
+    p.setAttribute('fill','none');
+    p.setAttribute('stroke', ctl ? '#0f766e' : '#475569');
+    p.setAttribute('stroke-width','2.5');
+    if (ctl) p.setAttribute('stroke-dasharray','7 6');
+    p.setAttribute('marker-end', ctl ? 'url(#arrc)' : 'url(#arr)');
+    svg.appendChild(p);
+    if (label){ const d=document.createElement('div'); d.className='wire-label'; d.textContent=label;
+      d.style.left=lx+'px'; d.style.top=ly+'px'; stage.appendChild(d); }
+  }
+  const src=r('src'), ing=r('ingest'), br=r('bronze'), si=r('silver'), go=r('gold'),
+        sp=r('spark'), wh=r('wh'), api=r('api'), ml=r('ml'), af=r('airflow'), lake=r('lake');
+  // data flow
+  wire([[src.r,ing.cy],[ing.l,ing.cy]], false, 'HTTPS', src.r+6, ing.cy+8);
+  wire([[ing.r,ing.cy],[lake.l-10,ing.cy],[lake.l-10,br.cy],[br.l,br.cy]], false);
+  wire([[br.r,br.cy],[sp.l,br.cy]], false, 'read', br.r+22, br.cy-22);
+  wire([[sp.l,si.cy],[si.r,si.cy]], false, 'write', si.r+20, si.cy-22);
+  wire([[sp.l,go.cy],[go.r,go.cy]], false, 'write', go.r+20, go.cy-22);
+  wire([[sp.cx,sp.b],[sp.cx,wh.t]], false, 'JDBC (staging)', sp.cx+8, (sp.b+wh.t)/2-10);
+  wire([[wh.r,wh.cy],[api.cx+45,wh.cy],[api.cx+45,api.b]], false, 'SQL (read-only)', wh.r+8, wh.cy+6);
+  wire([[go.cx,lake.b],[go.cx,wh.b+24],[api.cx-45,wh.b+24],[api.cx-45,api.b]], false, 'presigned Parquet URLs (gold files)', go.cx+10, wh.b+28);
+  wire([[api.r,api.cy],[ml.l,api.cy]], false, 'REST', api.r+10, api.cy-26);
+  // orchestration
+  wire([[af.l+40,af.b],[af.l+40,af.b+40],[ing.cx,af.b+40],[ing.cx,ing.t]], true, 'triggers ingestion', ing.cx+8, af.b+46);
+  wire([[af.r-140,af.b],[af.r-140,sp.t]], true, 'spark-submit', af.r-132, af.b+20);
+  wire([[af.r-20,af.b],[af.r-20,af.b+24],[wh.r+30,af.b+24],[wh.r+30,wh.t+30],[wh.r,wh.t+30]], true, 'publish + lineage', wh.r+36, af.b+60);
+</script>
+</body>
+</html>
