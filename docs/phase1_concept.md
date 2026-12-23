@@ -1,12 +1,14 @@
 # Phase 1: Conception (Task 1, batch processing)
 
-## Concept text for PebblePad (~200 words)
+## Concept text for PebblePad (189 words, max. 200)
 
-I am building the batch data backend for a machine learning model that forecasts NYC taxi demand per zone and hour, and is retrained once per quarter. The data source is the NYC TLC Yellow Taxi trip record dataset: monthly Parquet files with about 3 million timestamped trips each, so a single quarter exceeds 9 million data points.
+My aim is the batch data backend for an ML model that forecasts New York taxi demand per zone and hour and is retrained quarterly. The data are the NYC TLC yellow-taxi trip records: monthly Parquet files of about three million timestamped trips.
 
-Every component runs as an isolated Docker container, and the whole platform is defined in docker-compose. An **ingestion service** (FastAPI) downloads each monthly file into the **bronze** layer of a **MinIO** S3 data lake. **Apache Spark** validates, cleans and deduplicates the trips into **silver** each month. Every quarter, Spark aggregates them into **gold** features (zone × hour demand, fares, tips, durations), which are published to **PostgreSQL**. A read-only **FastAPI delivery service** gives these features to the ML application. **Apache Airflow** schedules the monthly ingestion and the quarterly aggregation.
+Every component runs as an isolated Docker microservice, defined as code in one Git repository. An ingestion service lands each monthly file unchanged in the bronze layer of a MinIO data lake. Apache Spark validates, deduplicates and quarantines the trips into silver monthly and aggregates each quarter into gold features per zone and hour. PostgreSQL and a read-only FastAPI service deliver the features; Apache Airflow schedules all runs. These tools are standard, open and map directly to cloud services; streaming tools such as Kafka add nothing for monthly files.
 
-**Reliability** comes from healthchecks, retries, idempotent re-runs and a data-quality gate. **Scalability** comes from horizontally scalable Spark workers and partitioned Parquet files. **Maintainability** comes from Infrastructure as Code, one responsibility per service, pinned versions and Git. **Security, governance and protection** cover least-privilege accounts, encryption at rest, an internal network, generated secrets, lineage and quality logs, and retention rules.
+Retries, idempotent re-runs and a quality gate provide reliability, scalable Spark workers and partitioned Parquet scalability, and Infrastructure as Code maintainability. Least-privilege accounts, encryption, an internal network, lineage logs and retention rules protect the data. Positives: reproducible and cloud-portable. Negatives: heavy for one laptop, no high availability.
+
+Procedure: infrastructure, ingestion, cleaning, aggregation, delivery, then an end-to-end test.
 
 ---
 

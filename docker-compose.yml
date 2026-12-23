@@ -68,7 +68,7 @@ services:
     volumes:
       - minio-data:/data
     ports:
-      - "127.0.0.1:9000:9000"   # S3 API (presigned downloads for the ML app)
+      - "127.0.0.1:${MINIO_API_PORT:-9000}:9000"   # S3 API (presigned downloads for the ML app)
       - "127.0.0.1:${MINIO_CONSOLE_PORT}:9001"   # web console
     networks: [core, edge]
     healthcheck:
@@ -152,12 +152,14 @@ services:
     hostname: spark-master
     command: ["/opt/spark/bin/spark-class", "org.apache.spark.deploy.master.Master"]
     environment:
-      SPARK_MASTER_HOST: spark-master
+      # Bind RPC on all interfaces: the master is on two networks, and binding to its
+      # hostname would pick one at random, so clients on `core` could be refused.
+      SPARK_MASTER_HOST: 0.0.0.0
     ports:
       - "127.0.0.1:${SPARK_UI_PORT}:8080"   # Spark master UI
     networks: [core, edge]
     healthcheck:
-      test: ["CMD-SHELL", "bash -c '</dev/tcp/localhost/8080'"]
+      test: ["CMD-SHELL", "bash -c '</dev/tcp/spark-master/7077 && </dev/tcp/localhost/8080'"]
       interval: 10s
       timeout: 5s
       retries: 10

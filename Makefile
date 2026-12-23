@@ -15,6 +15,9 @@ up:  ## Build images and start the whole platform
 demo:  ## Run the pipeline end-to-end for 2024 Q1 (3 monthly runs + 1 quarterly run)
 	./scripts/run_demo.sh 2024 1
 
+verify:  ## Show lineage, quality, feature and API evidence after a demo run
+	./scripts/verify.sh
+
 scale:  ## Scale Spark workers, e.g. make scale WORKERS=3
 	$(COMPOSE) up -d --no-recreate --scale spark-worker=$(WORKERS)
 
@@ -33,4 +36,4 @@ down:  ## Stop the platform (keeps data)
 clean:  ## Stop and DELETE all data volumes
 	$(COMPOSE) down -v
 
-.PHONY: help env up demo scale ps logs test down clean
+.PHONY: help env up demo verify scale ps logs test down clean

@@ -24,6 +24,9 @@ log = logging.getLogger("ingestion")
 BRONZE_BUCKET = os.environ["BRONZE_BUCKET"]
 TLC_BASE_URL = os.environ["TLC_BASE_URL"].rstrip("/")
 CHUNK = 8 * 1024 * 1024
+# Ask for the file as published: with gzip the CDN omits Content-Length, so an
+# unchanged file could not be recognised and would be downloaded again.
+HEADERS = {"Accept-Encoding": "identity"}
 
 s3 = Minio(
     os.environ["S3_ENDPOINT"],
@@ -35,9 +38,11 @@ s3 = Minio(
 app = FastAPI(title="TLC ingestion service", version="1.0")
 
 
-def _existing_size(key: str) -> int | None:
+def _existing(key: str) -> tuple[int, str | None] | None:
+    """Size and recorded SHA-256 of an object already in bronze, or None."""
     try:
-        return s3.stat_object(BRONZE_BUCKET, key).size
+        stat = s3.stat_object(BRONZE_BUCKET, key)
+        return stat.size, (stat.metadata or {}).get("x-amz-meta-sha256")
     except S3Error as err:
         if err.code in ("NoSuchKey", "NoSuchObject"):
             return None
@@ -45,21 +50,22 @@ def _existing_size(key: str) -> int | None:
 
 
 def _land(source_url: str, key: str, content_type: str, force: bool) -> dict:
-    """Stream source_url into bronze/key, skipping if an identical copy exists."""
-    head = requests.head(source_url, timeout=30, allow_redirects=True)
+    """Stream source_url into bronze/key, skipping if a copy of the same size exists."""
+    head = requests.head(source_url, headers=HEADERS, timeout=30, allow_redirects=True)
     if head.status_code == 404:
         raise HTTPException(404, f"Source not published (yet): {source_url}")
     head.raise_for_status()
     remote_size = int(head.headers.get("Content-Length", -1))
 
-    if not force and remote_size > 0 and _existing_size(key) == remote_size:
+    existing = _existing(key)
+    if not force and existing and existing[0] == remote_size:
         log.info("skip %s (already in bronze, %s bytes)", key, remote_size)
         return {"status": "skipped", "object_key": f"{BRONZE_BUCKET}/{key}",
-                "size_bytes": remote_size, "sha256": None, "source_url": source_url}
+                "size_bytes": remote_size, "sha256": existing[1], "source_url": source_url}
 
     sha = hashlib.sha256()
     with tempfile.NamedTemporaryFile() as tmp:
-        with requests.get(source_url, stream=True, timeout=(30, 300)) as resp:
+        with requests.get(source_url, headers=HEADERS, stream=True, timeout=(30, 300)) as resp:
             resp.raise_for_status()
             for chunk in resp.iter_content(CHUNK):
                 tmp.write(chunk)

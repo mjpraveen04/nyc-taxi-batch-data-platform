@@ -14,8 +14,12 @@ done
 # Raw data is never lost: object versioning keeps every overwritten source file
 mc version enable local/bronze
 
-# Data retention: quarantined (rejected) rows expire after 90 days
-mc ilm rule add --prefix "_quarantine/" --expire-days 90 local/silver >/dev/null 2>&1 || true
+# Data retention: quarantined (rejected) rows expire after 90 days.
+# `import` replaces the whole rule set, so re-runs do not add duplicate rules.
+mc ilm rule import local/silver <<'JSON'
+{"Rules": [{"ID": "expire-quarantine", "Status": "Enabled",
+            "Filter": {"Prefix": "_quarantine/"}, "Expiration": {"Days": 90}}]}
+JSON
 
 # Least privilege: one service account + policy per microservice
 create_user() {   # $1=policy name  $2=access key  $3=secret key

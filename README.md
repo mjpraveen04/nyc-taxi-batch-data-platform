@@ -34,6 +34,7 @@ Requirements: Docker Desktop with **at least 8 GB of memory** allocated, plus `m
 make env     # generate .env with random secrets (git-ignored)
 make up      # build images and start all services
 make demo    # run the pipeline end-to-end for 2024 Q1 (~9.5M trips, takes a few minutes)
+make verify  # show lineage, quality metrics, feature versions and API responses
 ```
 
 | UI | URL | Login |
@@ -43,7 +44,7 @@ make demo    # run the pipeline end-to-end for 2024 Q1 (~9.5M trips, takes a few
 | MinIO console | http://localhost:9001 | `MINIO_ROOT_USER` / `MINIO_ROOT_PASSWORD` |
 | Feature API docs | http://localhost:8010/docs | header `X-API-Key: $API_KEY` |
 
-If any of these ports is already taken on your machine, change it in `.env` (`AIRFLOW_PORT`, `API_PORT`, ...).
+If any of these ports is already taken on your machine, change it in `.env` (`AIRFLOW_PORT`, `API_PORT`, ...). If you change `MINIO_API_PORT`, use the same port in `MINIO_PUBLIC_ENDPOINT`.
 
 ### Using the API
 ```bash

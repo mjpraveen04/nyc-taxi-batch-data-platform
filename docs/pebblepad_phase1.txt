@@ -1,0 +1,7 @@
+My aim is the batch data backend for an ML model that forecasts New York taxi demand per zone and hour and is retrained quarterly. The data are the NYC TLC yellow-taxi trip records: monthly Parquet files of about three million timestamped trips.
+
+Every component runs as an isolated Docker microservice, defined as code in one Git repository. An ingestion service lands each monthly file unchanged in the bronze layer of a MinIO data lake. Apache Spark validates, deduplicates and quarantines the trips into silver monthly and aggregates each quarter into gold features per zone and hour. PostgreSQL and a read-only FastAPI service deliver the features; Apache Airflow schedules all runs. These tools are standard, open and map directly to cloud services; streaming tools such as Kafka add nothing for monthly files.
+
+Retries, idempotent re-runs and a quality gate provide reliability, scalable Spark workers and partitioned Parquet scalability, and Infrastructure as Code maintainability. Least-privilege accounts, encryption, an internal network, lineage logs and retention rules protect the data. Positives: reproducible and cloud-portable. Negatives: heavy for one laptop, no high availability.
+
+Procedure: infrastructure, ingestion, cleaning, aggregation, delivery, then an end-to-end test.

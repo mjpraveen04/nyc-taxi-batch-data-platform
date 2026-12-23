@@ -1,0 +1,11 @@
+The concept is now a working platform that starts locally with Docker Compose: https://github.com/mjpraveen04/nyc-taxi-batch-data-platform
+
+An ingestion service downloads monthly TLC files, records their checksums and stores them unchanged in MinIO. Airflow starts Spark jobs that clean each month and aggregate each quarter into features per zone and hour. PostgreSQL and a FastAPI service with API-key access deliver them.
+
+I tested the first quarter of 2024. Of 9,554,778 trips, 9,206,801 passed; 347,976 (3.6%) were quarantined with a reason and one duplicate was removed. The result is 230,225 feature rows for 261 zones. A second run on empty volumes gave identical counts.
+
+Testing led to corrections: Spark's master now accepts connections on both Docker networks, skipped files keep their checksum in the lineage log, and repeated setup no longer duplicates retention rules.
+
+Reliability comes from health checks, retries and repeatable steps; scalability from Spark workers and partitioned Parquet. Separate accounts, encryption and an internal network protect the data. Single-node storage remains a limitation.
+
+An AI assistant (Claude) was used for writing code, testing and drafting this text.
